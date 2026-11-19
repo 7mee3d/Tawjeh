@@ -73,7 +73,7 @@ public class JobService
         if (id <= 0)
             return false;
 
-        if (string.IsNullOrWhiteSpace(title) ||string.IsNullOrWhiteSpace(description) || salary <= 0 ||
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || salary <= 0 ||
             string.IsNullOrWhiteSpace(location) ||
             companyId <= 0 ||
             recruiterId <= 0)
@@ -122,5 +122,53 @@ public class JobService
     {
         if (company.Status != CompanyStatus.Approved)
             throw new InvalidOperationException("Only approved companies can publish jobs.");
+    }
+
+    public List<Job> SearchByTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Job title is required.");
+
+        return _context.Jobs.Find(job => job.Title.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    public List<Job> SearchByMinimumSalary(decimal minimumSalary)
+    {
+        if (minimumSalary < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumSalary));
+
+        return _context.Jobs.Find(job => job.Salary >= minimumSalary);
+    }
+
+    public List<Job> SearchByCriteria(string title, decimal minimumSalary)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Job title is required.");
+
+        if (minimumSalary < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumSalary));
+
+        return _context.Jobs.Find(job => job.Title.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase) && job.Salary >= minimumSalary);
+    }
+
+    public List<Job> SortBySalaryAscending()
+    {
+        Comparison<Job> comparison = (j1, j2) => j1.Salary.CompareTo(j2.Salary);
+
+        return _context.Jobs.Sort(comparison);
+    }
+
+    public List<Job> SortBySalaryDescending()
+    {
+        Comparison<Job> comparison = (j1, j2) => j2.Salary.CompareTo(j1.Salary);
+
+        return _context.Jobs.Sort(comparison);
+    }
+
+    public List<Job> SortByTitle()
+    {
+        Comparison<Job> comparison = (j1, j2) => string.Compare(j1.Title, j2.Title, StringComparison.OrdinalIgnoreCase);
+
+        return _context.Jobs.Sort(comparison);
     }
 }

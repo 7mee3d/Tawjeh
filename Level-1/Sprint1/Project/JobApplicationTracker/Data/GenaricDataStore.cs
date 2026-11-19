@@ -11,13 +11,41 @@ public class GenericDataStore<T> : IDataStore<T> where T : class, IEntity
     public void Add(T item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        
+
         int nextId = _Id + 1;
         item.AssignId(nextId);
         _items.Add(item);
 
         _Id = nextId;
     }
+
+
+    public List<T> Find(Predicate<T> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        List<T> results = new();
+
+        foreach (var item in _items)
+        {
+            if (predicate(item))
+                results.Add(item);
+        }
+
+        return results;
+    }
+
+    public List<T> Sort(Comparison<T> comparison)
+    {
+        ArgumentNullException.ThrowIfNull(comparison);
+
+        List<T> sortedItems = new(_items);
+
+        sortedItems.Sort(comparison);
+
+        return sortedItems;
+    }
+
 
     public IEnumerable<T> GetAll()
     {

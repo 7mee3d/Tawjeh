@@ -15,15 +15,58 @@ public class JobPresentation
         _service = new JobService(context);
     }
 
+    private void _PrintSubMenu()
+    {
+        Console.WriteLine("\n========== Job Management ==========");
+        Console.WriteLine("  1. Add");
+        Console.WriteLine("  2. Update");
+        Console.WriteLine("  3. List");
+        Console.WriteLine("  4. Remove");
+        Console.WriteLine("  5. Get");
+        Console.WriteLine("  6. Search By Title");
+        Console.WriteLine("  7. Search By Minimum Salary");
+        Console.WriteLine("  8. Search By Criteria");
+        Console.WriteLine("  9. Sort By Salary (Ascending)");
+        Console.WriteLine(" 10. Sort By Salary (Descending)");
+        Console.WriteLine(" 11. Sort By Title");
+        Console.WriteLine("  0. Back");
+        Console.WriteLine("====================================");
+    }
+
     private int _ReadId()
     {
         Console.Write("Enter job ID: ");
         int id;
 
-        while (!int.TryParse(Console.ReadLine(), out id))
+        while (!int.TryParse(Console.ReadLine(), out id) || id <= 0)
             Console.Write("Invalid job ID, try again: ");
 
         return id;
+    }
+
+    private string _ReadTitle()
+    {
+        Console.Write("Enter job title: ");
+        string title = Console.ReadLine()!;
+
+        while (string.IsNullOrWhiteSpace(title))
+        {
+            Console.Write("Invalid job title, try again: ");
+            title = Console.ReadLine()!;
+        }
+
+        return title.Trim();
+    }
+
+    private decimal _ReadMinimumSalary()
+    {
+        Console.Write("Enter minimum salary: ");
+        decimal minimumSalary;
+
+        while (!decimal.TryParse(Console.ReadLine(), out minimumSalary) || minimumSalary < 0)
+            Console.Write("Invalid salary, try again: ");
+
+        return minimumSalary;
     }
 
     private void _Add()
@@ -56,13 +99,14 @@ public class JobPresentation
             Console.Write("Invalid recruiter ID, try again: ");
 
         _service.Add(title, description, salary, location, companyId, recruiterId);
-        Console.WriteLine("\nJob Added Successfully");
+
+        Console.WriteLine("\nJob added successfully.");
     }
 
     private void _Update()
     {
-
         int id = _ReadId();
+
         Console.Write("Enter new job title: ");
         string title = Console.ReadLine()!;
 
@@ -92,10 +136,7 @@ public class JobPresentation
 
         bool isUpdated = _service.Update(id, title, description, salary, location, companyId, recruiterId);
 
-        if (isUpdated)
-            Console.WriteLine("Job updated successfully.");
-        else
-            Console.WriteLine($"Job with ID {id} does not exist.");
+        Console.WriteLine(isUpdated ? "Job updated successfully." : "Job not found.");
     }
 
     private void _Remove()
@@ -104,29 +145,7 @@ public class JobPresentation
 
         bool isRemoved = _service.Remove(id);
 
-        if (isRemoved)
-            Console.WriteLine($"Job with ID {id} removed successfully.");
-        else
-            Console.WriteLine($"Job with ID {id} does not exist.");
-    }
-
-    private void _Print(IEnumerable<Job> jobs)
-    {
-
-        bool hasJobs = false;
-        Console.WriteLine();
-        Console.WriteLine($"{"ID",-5} {"Title",-20} {"Salary",-12} {"Location",-15} {"Is Open",-10} {"Company ID",-12} {"Recruiter ID",-12}");
-        Console.WriteLine("----------------------------------------------------------------------------------------------");
-
-
-        foreach (var job in jobs)
-        {
-            hasJobs = true;
-            Console.WriteLine($"{job.Id,-5} {job.Title,-20} {job.Salary,-12:F2} {job.Location,-15} {job.IsOpen,-10} {job.CompanyId,-12} {job.RecruiterId,-12}");
-        }
-
-        if (!hasJobs)
-            Console.WriteLine("No jobs found.");
+        Console.WriteLine(isRemoved ? "Job removed successfully." : "Job not found.");
     }
 
     private void _Get()
@@ -144,44 +163,141 @@ public class JobPresentation
         _Print([job]);
     }
 
+    private void _Print(IEnumerable<Job> jobs)
+    {
+        bool hasJobs = false;
+
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Title",-20} {"Salary",-12} {"Location",-15} {"Is Open",-10} {"Company ID",-12} {"Recruiter ID",-12}");
+        Console.WriteLine("----------------------------------------------------------------------------------------------");
+
+        foreach (var job in jobs)
+        {
+            hasJobs = true;
+            Console.WriteLine($"{job.Id,-5} {job.Title,-20} {job.Salary,-12:F2} {job.Location,-15} {job.IsOpen,-10} {job.CompanyId,-12} {job.RecruiterId,-12}");
+        }
+
+        if (!hasJobs)
+            Console.WriteLine("No jobs found.");
+    }
+
+    private void _SearchByTitle()
+    {
+        string title = _ReadTitle();
+
+        var jobs = _service.SearchByTitle(title);
+
+        _Print(jobs);
+    }
+
+    private void _SearchByMinimumSalary()
+    {
+        decimal minimumSalary = _ReadMinimumSalary();
+
+        var jobs = _service.SearchByMinimumSalary(minimumSalary);
+
+        _Print(jobs);
+    }
+
+    private void _SearchByCriteria()
+    {
+        string title = _ReadTitle();
+        decimal minimumSalary = _ReadMinimumSalary();
+
+        var jobs = _service.SearchByCriteria(title, minimumSalary);
+
+        _Print(jobs);
+    }
+
+    private void _SortBySalaryAscending()
+    {
+        var jobs = _service.SortBySalaryAscending();
+
+        _Print(jobs);
+    }
+
+    private void _SortBySalaryDescending()
+    {
+        var jobs = _service.SortBySalaryDescending();
+
+        _Print(jobs);
+    }
+
+    private void _SortByTitle()
+    {
+        var jobs = _service.SortByTitle();
+
+        _Print(jobs);
+    }
+
     public void Start()
     {
         while (true)
         {
             Console.Clear();
-            Utility.Utility.PrintBasicSubMenu("Job");
+            _PrintSubMenu();
 
-            byte choice = 0;
+            byte choice;
 
-            Console.Write("Choose: ");
+            Console.Write("\nChoose: ");
+
             while (!byte.TryParse(Console.ReadLine(), out choice))
                 Console.Write("Invalid choice, try again: ");
 
             try
             {
-                switch ((MainOperation)choice)
+                switch ((JobOperation)choice)
                 {
-                    case MainOperation.Add:
+                    case JobOperation.Add:
                         _Add();
                         break;
 
-                    case MainOperation.Update:
+                    case JobOperation.Update:
                         _Update();
                         break;
 
-                    case MainOperation.List:
+                    case JobOperation.List:
                         _Print(_service.List());
                         break;
 
-                    case MainOperation.Remove:
+                    case JobOperation.Remove:
                         _Remove();
                         break;
-                    case MainOperation.Get:
+
+                    case JobOperation.Get:
                         _Get();
                         break;
 
-                    case MainOperation.Back:
+                    case JobOperation.SearchByTitle:
+                        _SearchByTitle();
+                        break;
+
+                    case JobOperation.SearchByMinimumSalary:
+                        _SearchByMinimumSalary();
+                        break;
+
+                    case JobOperation.SearchByCriteria:
+                        _SearchByCriteria();
+                        break;
+
+                    case JobOperation.SortBySalaryAscending:
+                        _SortBySalaryAscending();
+                        break;
+
+                    case JobOperation.SortBySalaryDescending:
+                        _SortBySalaryDescending();
+                        break;
+
+                    case JobOperation.SortByTitle:
+                        _SortByTitle();
+                        break;
+
+                    case JobOperation.Back:
                         return;
+
+                    default:
+                        Console.WriteLine("Invalid operation.");
+                        break;
                 }
             }
             catch (Exception ex)
