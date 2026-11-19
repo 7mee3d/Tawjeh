@@ -34,6 +34,7 @@ public class ApplicationPresentation
 
     }
 
+
     private void _Update()
     {
         Console.Write("Enter Application ID: ");
@@ -42,18 +43,6 @@ public class ApplicationPresentation
         while (!int.TryParse(Console.ReadLine(), out id))
             Console.Write("Invalid Application ID, try again: ");
 
-        Console.Write("Enter New Job ID: ");
-        int jobId;
-
-        while (!int.TryParse(Console.ReadLine(), out jobId))
-            Console.Write("Invalid Job ID, try again: ");
-
-        Console.Write("Enter New Candidate ID: ");
-        int candidateId;
-
-        while (!int.TryParse(Console.ReadLine(), out candidateId))
-            Console.Write("Invalid Candidate ID, try again: ");
-
         Console.WriteLine("Select New Application Status:");
 
         foreach (ApplicationStatus status in Enum.GetValues<ApplicationStatus>())
@@ -61,19 +50,18 @@ public class ApplicationPresentation
 
         int statusValue;
 
-        while (!int.TryParse(Console.ReadLine(), out statusValue) || !Enum.IsDefined(typeof(ApplicationStatus), statusValue))
+        while (!int.TryParse(Console.ReadLine(), out statusValue) ||
+               !Enum.IsDefined(typeof(ApplicationStatus), statusValue))
             Console.Write("Invalid Status, try again: ");
 
         ApplicationStatus newStatus = (ApplicationStatus)statusValue;
 
-
-        bool isUpdated = _service.Update(id, jobId, candidateId, newStatus);
+        bool isUpdated = _service.Update(id, newStatus);
 
         if (isUpdated)
             Console.WriteLine("Application updated successfully.");
         else
             Console.WriteLine($"Application with ID {id} does not exist.");
-
     }
 
     private void _Remove()
@@ -97,7 +85,7 @@ public class ApplicationPresentation
     private void _Print()
     {
         IEnumerable<Application> applications = _service.List();
-        
+
         bool hasApplciations = false;
         Console.WriteLine();
         Console.WriteLine($"{"ID",-5} {"Job ID",-10} {"Candidate ID",-15} {"Applied Date",-15} {"Status",-15}");

@@ -108,6 +108,11 @@ public class JobService
         if (id <= 0)
             return false;
 
+        var application = _context.Applications.Find(app => app.JobId == id);
+
+        if (application.Count > 0)
+            throw new Exception($"This job have the application , Does not remove job");
+
         bool isRemove = _context.Jobs.Remove(id);
 
         if (!isRemove)

@@ -68,45 +68,22 @@ public class ApplicationService
         _uniqueJobs.Add((jobId, candidateId));
     }
 
-    public bool Update(int id, int jobId, int candidateId, ApplicationStatus status)
+
+    public bool Update(int id, ApplicationStatus status)
     {
         if (id <= 0)
             return false;
-        var app = GetById(id);
 
-        if (app is null)
+        var application = GetById(id);
+
+        if (application is null)
             return false;
 
-        var job = _context.Jobs.GetById(jobId);
-
-        if (job is null)
-            throw new ArgumentNullException(nameof(job));
-
-        var candidate = _context.Candidates.GetById(candidateId);
-
-        if (candidate is null)
-            throw new ArgumentNullException(nameof(candidate));
-
-
-        var oldKey = (app.JobId, app.CandidateId);
-        var newKey = (jobId, candidateId);
-
-        if (oldKey != newKey && _uniqueJobs.Contains(newKey))
-            throw new InvalidOperationException("This candidate has already applied to this job.");
-
-        bool isUpdated = _context.Applications.Update(id, new Application(jobId, candidateId, status));
-
-        if (!isUpdated)
-            return false;
-
-        if (oldKey != newKey)
-        {
-            _uniqueJobs.Remove(oldKey);
-            _uniqueJobs.Add(newKey);
-        }
+        application.ChangeStatus(status);
 
         return true;
     }
+
 
     public bool Remove(int id)
     {
