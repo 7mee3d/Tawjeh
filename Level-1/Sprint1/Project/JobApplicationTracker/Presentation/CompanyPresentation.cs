@@ -1,5 +1,6 @@
 using JobApplicationTracker.Data;
 using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
 using JobApplicationTracker.Models;
 using JobApplicationTracker.Services;
 
@@ -9,7 +10,7 @@ namespace JobApplicationTracker.Presentation;
 public class CompanyPresentation
 {
     private readonly DataContext _context = new();
-
+    private readonly NotificationService _notification = new();
     private readonly CompanyService _service;
 
     public static void PrintSubMenu()
@@ -30,8 +31,9 @@ public class CompanyPresentation
     {
         _context = context;
         _service = new CompanyService(_context);
+        _service.CompanyApproved += _notification.CompanyApproved;
     }
-
+    
     private int _ReadId()
     {
         int id = 0;

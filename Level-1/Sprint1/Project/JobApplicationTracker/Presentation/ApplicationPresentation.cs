@@ -1,6 +1,7 @@
 
 using JobApplicationTracker.Data;
 using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
 using JobApplicationTracker.Models;
 using JobApplicationTracker.Services;
 
@@ -9,10 +10,31 @@ namespace JobApplicationTracker.Presentation;
 public class ApplicationPresentation
 {
     private readonly ApplicationService _service;
+    private readonly NotificationService _notification = new();
+    private readonly EventHandler<ApplicationSubmittedEventArgs> _applicationSubmittedHandler;
+    private void _OnApplicationSubmitted(object? sender, ApplicationSubmittedEventArgs e)
+    {
+        Console.WriteLine("New application submitted.");
+        Console.WriteLine($"Application ID: {e.Application.Id}");
+    }
 
     public ApplicationPresentation(DataContext context)
     {
         _service = new ApplicationService(context);
+
+        _service.ApplicationSubmitted += _notification.ApplicationSubmitted;
+        _service.ApplicationStatusChanged += _notification.ApplicationStatusChanged;
+        _applicationSubmittedHandler = _OnApplicationSubmitted;
+        _service.ApplicationSubmitted += _applicationSubmittedHandler;
+    }
+
+    public void UnsubscribeNotifications()
+    {
+        _service.ApplicationSubmitted -= _notification.ApplicationSubmitted;
+        _service.ApplicationSubmitted -= _applicationSubmittedHandler;
+        _service.ApplicationStatusChanged -= _notification.ApplicationStatusChanged;
+
+        Console.WriteLine("All notifications unsubscribed.");
     }
 
     private void _Add()
@@ -61,7 +83,7 @@ public class ApplicationPresentation
         if (isUpdated)
             Console.WriteLine("Application updated successfully.");
         else
-            Console.WriteLine($"Application with ID {id} does not exist.");
+            Console.WriteLine("Application was not updated. Check the ID and selected status.");
     }
 
     private void _Remove()
@@ -94,7 +116,7 @@ public class ApplicationPresentation
         foreach (Application application in applications)
         {
             hasApplciations = true;
-            Console.WriteLine($"{application.Id,-5} {application.JobId,-10} {application.CandidateId,-15} {application.AppliedDate,-15:yyyy-MM-dd} {application.Status,-15}");
+            Console.WriteLine($"{application.Id,-5} {application.JobId,-10} {application.CandidateId,-15} {application.AppliedAt,-15:yyyy-MM-dd} {application.Status,-15}");
 
         }
 

@@ -1,0 +1,2491 @@
+
+
+========== FILE: ./JobApplicationTracker.csproj ==========
+
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
+
+
+========== FILE: ./Program.cs ==========
+
+﻿using JobApplicationTracker.Enums;
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Presentation;
+
+void PrintMainMenu()
+{
+    Console.WriteLine();
+    Console.WriteLine("========================================");
+    Console.WriteLine("       JOB APPLICATION TRACKER");
+    Console.WriteLine("========================================");
+    Console.WriteLine("  [1] Companies");
+    Console.WriteLine("  [2] Recruiters");
+    Console.WriteLine("  [3] Jobs");
+    Console.WriteLine("  [4] Candidates");
+    Console.WriteLine("  [5] Applications");
+    Console.WriteLine("  [0] Exit");
+    Console.WriteLine("========================================");
+    Console.Write("  Select an option: ");
+}
+
+DataContext context = new();
+
+CompanyPresentation company = new(context);
+RecruiterPresentation recruiter = new(context);
+JobPresentation job = new(context);
+CandidatePresentation candidate = new(context);
+ApplicationPresentation application = new(context);
+
+while (true)
+{
+    Console.Clear();
+    PrintMainMenu();
+
+    if (!byte.TryParse(Console.ReadLine(), out byte choice))
+    {
+        Console.WriteLine("\nInvalid input!");
+        Console.ReadKey();
+        continue;
+    }
+
+    switch ((MainMenuOption)choice)
+    {
+        case MainMenuOption.Companies:
+            company.Start();
+            break;
+
+        case MainMenuOption.Recruiters:
+            recruiter.Start();
+            break;
+
+        case MainMenuOption.Jobs:
+            job.Start();
+            break;
+
+        case MainMenuOption.Candidates:
+            candidate.Start();
+            break;
+
+        case MainMenuOption.Applications:
+            application.Start();
+            break;
+
+        case MainMenuOption.Exit:
+            return;
+
+        default:
+            Console.WriteLine("\nInvalid choice!");
+            Console.ReadKey();
+            break;
+    }
+}
+
+
+========== FILE: ./Models/Company.cs ==========
+
+using System.ComponentModel.DataAnnotations;
+using JobApplicationTracker.Enums;
+
+namespace JobApplicationTracker.Models;
+
+public class Company : BaseEntity
+{
+    public Company(string name, string industry, string city, CompanyStatus status = CompanyStatus.Pending)
+    {
+        if (!Enum.IsDefined(typeof(CompanyStatus), status))
+            throw new ArgumentException("Invalid company status.");
+
+        Status = status;
+
+        SetName(name);
+        SetIndustry(industry);
+        SetCity(city);
+    }
+
+    [Required]
+    public string Name { get; private set; } = string.Empty;
+    public string Industry { get; private set; } = string.Empty;
+    public string City { get; private set; } = string.Empty;
+    public CompanyStatus Status { get; private set; } = CompanyStatus.Pending;
+
+    public void SetName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Comapny name is invalid");
+
+        this.Name = name.Trim();
+    }
+
+    public void SetCity(string city)
+    {
+        if (string.IsNullOrWhiteSpace(city))
+            throw new ArgumentException("City name is invalid");
+
+        this.City = city.Trim();
+    }
+
+    public void ChangeStatusCompany(CompanyStatus status)
+    {
+        if (!Enum.IsDefined(typeof(CompanyStatus), status))
+            throw new ArgumentException("Invalid company status.");
+
+        if (Status == CompanyStatus.Rejected)
+            throw new InvalidOperationException("A rejected company cannot change its status.");
+
+        if (Status == status)
+            throw new InvalidOperationException("Company already has this status.");
+
+        this.Status = status;
+    }
+
+    public void SetIndustry(string industry)
+    {
+        if (string.IsNullOrWhiteSpace(industry))
+            throw new ArgumentException("Industry is not valid");
+
+        this.Industry = industry.Trim();
+    }
+
+    public void RestoreStatus(CompanyStatus status)
+    {
+        if (!Enum.IsDefined(typeof(CompanyStatus), status))
+            throw new ArgumentException("Invalid company status.");
+
+        this.Status = status;
+    }
+}
+
+========== FILE: ./Models/Recruiter.cs ==========
+
+using System.Net.Mail;
+
+namespace JobApplicationTracker.Models;
+
+public class Recruiter : BaseEntity
+{
+    public Recruiter(string name, string email, int companyId)
+    {
+        if (companyId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(companyId));
+
+        ChangeName(name);
+        ChangeEmail(email);
+        ChangeCompany(companyId);
+    }
+
+    public string Name { get; private set; } = string.Empty;
+    public string Email { get; private set; } = string.Empty;
+    public int CompanyId { get; private set; }
+
+    public void ChangeName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Name is required.");
+
+        this.Name = name.Trim();
+    }
+
+    public void ChangeEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("Email is required.");
+
+        if (!MailAddress.TryCreate(email, out _))
+            throw new ArgumentException("Invalid email format.");
+
+        this.Email = email.Trim();
+    }
+
+    public void ChangeCompany(int companyId)
+    {
+        if (companyId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(companyId));
+
+        CompanyId = companyId;
+    }
+}
+
+========== FILE: ./Models/Job.cs ==========
+
+using System.ComponentModel.DataAnnotations;
+
+namespace JobApplicationTracker.Models;
+
+public class Job : BaseEntity
+{
+    public Job(string title, string description, decimal salary, string location, int companyId, int recruiterId)
+    {
+        ChangeDescription(description);
+        ChangeLocation(location);
+        ChangeTitle(title);
+        ChangeRecruiter(recruiterId);
+        ChangeCompany(companyId);
+        ChangeSalary(salary);
+
+        PostedDate = DateTime.Now;
+
+    }
+
+    [Required]
+    public string Title { get; private set; } = string.Empty;
+    public string Description { get; private set; } = string.Empty;
+    [Range(typeof(decimal), "0.01", "9999999999999999.99")] public decimal Salary { get; private set; }
+    public string Location { get; private set; } = string.Empty;
+    public bool IsOpen { get; private set; } = true;
+    public DateTime PostedDate { get; private set; }
+    public int CompanyId { get; private set; }
+    public int RecruiterId { get; private set; }
+
+
+    public void ChangeTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Title is reqired");
+
+        this.Title = title.Trim();
+
+    }
+
+    public void ChangeDescription(string description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+            throw new ArgumentException("Description is reqired");
+
+        this.Description = description.Trim();
+    }
+
+    public void ChangeLocation(string location)
+    {
+        if (string.IsNullOrWhiteSpace(location))
+            throw new ArgumentException("Location is reqired");
+
+        this.Location = location.Trim();
+    }
+
+    public void SetOpen()
+    {
+        if (this.IsOpen)
+            throw new InvalidOperationException("The Job Already opened ");
+
+        this.IsOpen = true;
+    }
+
+    public void SetClose()
+    {
+        if (!this.IsOpen)
+            throw new InvalidOperationException("The Job Already closed ");
+
+        this.IsOpen = false;
+    }
+    public void ChangeCompany(int companyId)
+    {
+        if (companyId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(companyId));
+
+        this.CompanyId = companyId;
+    }
+
+    public void ChangeRecruiter(int recruiterId)
+    {
+        if (recruiterId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(recruiterId));
+
+        this.RecruiterId = recruiterId;
+    }
+    public void ChangeSalary(decimal salary)
+    {
+        if (salary <= 0)
+            throw new ArgumentOutOfRangeException(nameof(salary));
+
+        this.Salary = salary;
+    }
+
+}
+
+========== FILE: ./Models/Candidate.cs ==========
+
+namespace JobApplicationTracker.Models;
+
+public class Candidate : BaseEntity 
+{
+    public Candidate( string fullName, string email, string phone, int yearsOfExperience)
+    {
+
+        if (string.IsNullOrWhiteSpace(fullName))
+            throw new ArgumentException("Full name is required.", nameof(fullName));
+
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("Email is required.", nameof(email));
+
+        if (yearsOfExperience < 0)
+            throw new ArgumentOutOfRangeException(nameof(yearsOfExperience));
+
+
+        ChangeName(fullName);
+        ChangeEmail(email);
+        ChangePhone(phone);
+        ChangeYearsOfExperience(yearsOfExperience);
+    }
+
+    public string FullName { get; private set; } = string.Empty;
+    public string Email { get; private set; } = string.Empty;
+    public string Phone { get; private set; } = string.Empty;
+    public int YearsOfExperience { get; private set; }
+
+    public void ChangeName(string fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            throw new ArgumentException(
+                "Full name is required.", nameof(fullName));
+
+        this.FullName = fullName.Trim();
+    }
+
+    public void ChangeEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("Email is required.", nameof(email));
+
+        if (!System.Net.Mail.MailAddress.TryCreate(email, out _))
+            throw new ArgumentException("Invalid email format.", nameof(email));
+
+        this.Email = email.Trim();
+    }
+
+    public void ChangePhone(string phone)
+    {
+        Phone = phone?.Trim() ?? string.Empty;
+    }
+
+    public void ChangeYearsOfExperience(int yearsOfExperience)
+    {
+        if (yearsOfExperience < 0)
+            throw new ArgumentOutOfRangeException(nameof(yearsOfExperience));
+
+        YearsOfExperience = yearsOfExperience;
+    }
+}
+
+========== FILE: ./Models/Application.cs ==========
+
+
+using JobApplicationTracker.Enums;
+
+namespace JobApplicationTracker.Models;
+
+public class Application : BaseEntity
+{
+    public Application(int jobId, int candidateId, ApplicationStatus status = ApplicationStatus.Submitted)
+    {
+        ChangeStatus(status);
+        ChangeJobId(jobId);
+        ChangeCandidateId(candidateId);
+
+        AppliedAt = DateTime.Now;
+    }
+
+    public int JobId { get; private set; }
+    public int CandidateId { get; private set; }
+    public DateTime AppliedAt { get; private set; }
+    public ApplicationStatus Status { get; private set; } = ApplicationStatus.Submitted;
+
+    public void ChangeJobId(int jobId)
+    {
+        if (jobId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(jobId));
+
+        JobId = jobId;
+    }
+
+    public void ChangeCandidateId(int candidateId)
+    {
+        if (candidateId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(candidateId));
+
+        CandidateId = candidateId;
+    }
+
+    public void ChangeStatus(ApplicationStatus status)
+    {
+        if (!Enum.IsDefined(typeof(ApplicationStatus), status))
+            throw new InvalidOperationException("Application status is invalid.");
+
+        if (Status == ApplicationStatus.Accepted ||
+            Status == ApplicationStatus.Rejected)
+            throw new InvalidOperationException("Application status cannot be changed.");
+
+        Status = status;
+    }
+}
+
+
+========== FILE: ./Models/BaseEntity.cs ==========
+
+using JobApplicationTracker.Interfaces;
+
+namespace JobApplicationTracker.Models;
+
+public abstract class BaseEntity : IEntity
+{
+    public int Id { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+
+    public void AssignId(int id)
+    {
+        if (this.Id != 0)
+            throw new ArgumentException("Must assign id");
+
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id));
+
+        this.Id = id;
+        this.CreatedAt = DateTime.Now;
+    }
+}
+
+========== FILE: ./Services/CompanyService.cs ==========
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Services;
+
+public class CompanyService
+{
+
+    private readonly DataContext _context;
+    private readonly Stack<(int companyId, CompanyStatus status)> _statusCompanies = new();
+    public event EventHandler<CompanyApprovedEventArgs>? CompanyApproved;
+
+    public CompanyService(DataContext context)
+    {
+        _context = context;
+        _AddCompanies();
+    }
+
+    private void _AddCompanies()
+    {
+        _context.Companies.Add(new Company("Microsoft", "Software Development", "Redmond", CompanyStatus.Approved));
+        _context.Companies.Add(new Company("Google", "Technology", "Mountain View", CompanyStatus.Approved));
+        _context.Companies.Add(new Company("Amazon", "E-Commerce", "Seattle", CompanyStatus.Pending));
+
+    }
+
+    public IEnumerable<Company> List()
+    {
+        return _context.Companies.GetAll();
+    }
+
+    public void Add(string name, string industry, string city)
+    {
+        if (
+            string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(industry) ||
+            string.IsNullOrWhiteSpace(city)
+            )
+            throw new ArgumentOutOfRangeException();
+
+        _context.Companies.Add(new Company(name, industry, city));
+    }
+
+    public bool Update(int id, string name, string industry, string city, CompanyStatus status)
+    {
+        if (id <= 0)
+            return false;
+
+        var company = GetById(id);
+
+        if (company is null)
+            return false;
+
+        company.SetName(name);
+        company.SetIndustry(industry);
+        company.SetCity(city);
+
+        if (company.Status != status)
+            ChangeCompanyStatus(id, status);
+
+        return true;
+    }
+
+    public bool Remove(int id)
+    {
+        var comp = GetById(id);
+        if (comp is null)
+            return false;
+
+        return _context.Companies.Remove(id);
+    }
+
+    public Company? GetById(int companyId)
+    {
+        if (companyId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(companyId));
+
+        return _context.Companies.GetById(companyId);
+    }
+
+    public void ChangeCompanyStatus(int companyId, CompanyStatus status)
+    {
+        if (companyId <= 0)
+            throw new ArgumentException("Invalid company ID.");
+
+        Company? company = _context.Companies.GetById(companyId);
+
+        if (company is null)
+            throw new InvalidOperationException("Company not found.");
+
+        CompanyStatus previousStatus = company.Status;
+        company.ChangeStatusCompany(status);
+
+        _statusCompanies.Push((companyId, previousStatus));
+
+        if (status == CompanyStatus.Approved)
+            CompanyApproved?.Invoke(this, new CompanyApprovedEventArgs(company));
+    }
+
+    public bool UndoLastStatusChange()
+    {
+        if (!_statusCompanies.TryPeek(out var previous))
+            return false;
+
+        Company? company = GetById(previous.companyId);
+
+        if (company is null)
+            throw new InvalidOperationException("Company not found.");
+
+        company.RestoreStatus(previous.status);
+
+        _statusCompanies.Pop();
+
+        return true;
+    }
+
+    public List<Company> ListByStatus(CompanyStatus status)
+    {
+        if (!Enum.IsDefined(status))
+            throw new InvalidOperationException(nameof(status));
+
+        List<Company> companies = new();
+
+        foreach (var item in _context.Companies.GetAll())
+            if (item.Status == status)
+                companies.Add(item);
+
+        return companies;
+    }
+
+
+}
+
+========== FILE: ./Services/JobService.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Services;
+
+public class JobService
+{
+    private readonly DataContext _context;
+    private Dictionary<int, Job> pairsJobs { get; } = new();
+
+    public JobService(DataContext context)
+    {
+        _context = context;
+        _AddJobs();
+    }
+
+    private void _AddJobs()
+    {
+        _context.Jobs.Add(new Job("Backend Developer", ".NET and ASP.NET Core development", 2500, "Redmond", 1, 1));
+        _context.Jobs.Add(new Job("Software Engineer", "Build scalable software systems", 3000, "Redmond", 1, 1));
+        _context.Jobs.Add(new Job("Frontend Developer", "React and modern JavaScript development", 2200, "Mountain View", 2, 2));
+        _context.Jobs.Add(new Job("Data Engineer", "Design and maintain data pipelines", 3500, "Mountain View", 2, 2));
+        _context.Jobs.Add(new Job("Cloud Engineer", "AWS infrastructure and cloud solutions", 3200, "Seattle", 3, 3));
+        _context.Jobs.Add(new Job("DevOps Engineer", "CI/CD and infrastructure automation", 3000, "Seattle", 3, 3));
+
+        foreach (var item in _context.Jobs.GetAll())
+            pairsJobs.Add(item.Id, item);
+    }
+
+    public IEnumerable<Job> List()
+    {
+        return _context.Jobs.GetAll();
+    }
+
+    public Job? GetById(int id)
+    {
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id));
+
+        if (pairsJobs.TryGetValue(id, out Job? job))
+            return job;
+
+        return null;
+    }
+
+    public void Add(string title, string description, decimal salary, string location, int companyId, int recruiterId)
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || salary <= 0 || string.IsNullOrWhiteSpace(location) || companyId <= 0 || recruiterId <= 0)
+            throw new ArgumentOutOfRangeException();
+
+        var company = _context.Companies.GetById(companyId);
+
+        if (company is null)
+            throw new ArgumentNullException(nameof(company));
+
+        var recruiter = _context.Recruiters.GetById(recruiterId);
+
+        if (recruiter is null)
+            throw new ArgumentNullException(nameof(recruiter));
+
+        _ValidateCompany(company);
+
+        var job = new Job(title, description, salary, location, companyId, recruiterId);
+
+        _context.Jobs.Add(job);
+        pairsJobs.Add(job.Id, job);
+    }
+
+    public bool Update(int id, string title, string description, decimal salary, string location, int companyId, int recruiterId)
+    {
+        if (id <= 0)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || salary <= 0 ||
+            string.IsNullOrWhiteSpace(location) ||
+            companyId <= 0 ||
+            recruiterId <= 0)
+
+            throw new ArgumentOutOfRangeException();
+        var company = _context.Companies.GetById(companyId);
+
+        if (company is null)
+            throw new ArgumentNullException(nameof(company));
+
+        var recruiter = _context.Recruiters.GetById(recruiterId);
+
+        if (recruiter is null)
+            throw new ArgumentNullException(nameof(recruiter));
+        _ValidateCompany(company);
+        var job = new Job(title, description, salary, location, companyId, recruiterId);
+
+        bool isUpdated = _context.Jobs.Update(id, job);
+
+        if (!isUpdated)
+            return false;
+
+        pairsJobs[id] = job;
+
+        return true;
+
+    }
+
+    public bool Remove(int id)
+    {
+
+        if (id <= 0)
+            return false;
+
+        var application = _context.Applications.Find(app => app.JobId == id);
+
+        if (application.Count > 0)
+            throw new Exception($"This job have the application , Does not remove job");
+
+        bool isRemove = _context.Jobs.Remove(id);
+
+        if (!isRemove)
+            return false;
+
+        pairsJobs.Remove(id);
+
+        return true;
+
+    }
+    private void _ValidateCompany(Company company)
+    {
+        if (company.Status != CompanyStatus.Approved)
+            throw new InvalidOperationException("Only approved companies can publish jobs.");
+    }
+
+    public List<Job> SearchByTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Job title is required.");
+
+        return _context.Jobs.Find(job => job.Title.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    public List<Job> SearchByMinimumSalary(decimal minimumSalary)
+    {
+        if (minimumSalary < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumSalary));
+
+        return _context.Jobs.Find(job => job.Salary >= minimumSalary);
+    }
+
+    public List<Job> SearchByCriteria(string title, decimal minimumSalary)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Job title is required.");
+
+        if (minimumSalary < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumSalary));
+
+        return _context.Jobs.Find(job => job.Title.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase) && job.Salary >= minimumSalary);
+    }
+
+    public List<Job> SortBySalaryAscending()
+    {
+        Comparison<Job> comparison = (j1, j2) => j1.Salary.CompareTo(j2.Salary);
+
+        return _context.Jobs.Sort(comparison);
+    }
+
+    public List<Job> SortBySalaryDescending()
+    {
+        Comparison<Job> comparison = (j1, j2) => j2.Salary.CompareTo(j1.Salary);
+
+        return _context.Jobs.Sort(comparison);
+    }
+
+    public List<Job> SortByTitle()
+    {
+        Comparison<Job> comparison = (j1, j2) => string.Compare(j1.Title, j2.Title, StringComparison.OrdinalIgnoreCase);
+
+        return _context.Jobs.Sort(comparison);
+    }
+}
+
+
+========== FILE: ./Services/CandidateService.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Services;
+
+public class CandidateService
+{
+    private readonly DataContext _context;
+    private readonly HashSet<string> _uniqueEmails = new(StringComparer.OrdinalIgnoreCase);
+
+    public CandidateService(DataContext context)
+    {
+        _context = context;
+        _AddCandidates();
+    }
+
+    private void _AddCandidates()
+    {
+        _context.Candidates.Add(new Candidate("Ahmed Hassan", "ahmed@gmail.com", "01012345678", 2));
+        _context.Candidates.Add(new Candidate("Omar Ali", "omar@gmail.com", "01023456789", 3));
+        _context.Candidates.Add(new Candidate("Mohamed Adel", "mohamed@gmail.com", "01034567890", 1));
+        _context.Candidates.Add(new Candidate("Sara Mohamed", "sara@gmail.com", "01045678901", 4));
+        _context.Candidates.Add(new Candidate("Youssef Khaled", "youssef@gmail.com", "01056789012", 0));
+
+        foreach (var candidate in _context.Candidates.GetAll())
+            _uniqueEmails.Add(candidate.Email);
+    }
+
+    public IEnumerable<Candidate> List()
+    {
+        return _context.Candidates.GetAll();
+    }
+
+    public void Add(string fullName, string email, string phone, int yearsOfExperience)
+    {
+        if (string.IsNullOrWhiteSpace(fullName) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(phone) ||
+            yearsOfExperience < 0)
+        {
+            throw new ArgumentOutOfRangeException();
+        }
+
+        var candidate = new Candidate(fullName, email, phone, yearsOfExperience);
+
+        if (_uniqueEmails.Contains(candidate.Email))
+            throw new InvalidOperationException("This email is already registered.");
+
+        _context.Candidates.Add(candidate);
+        _uniqueEmails.Add(candidate.Email);
+    }
+
+    public bool Update(int id, string fullName, string email, string phone, int yearsOfExperience)
+    {
+        if (id <= 0)
+            return false;
+
+        var existingCandidate = _context.Candidates.GetById(id);
+
+        if (existingCandidate is null)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(fullName) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(phone) ||
+            yearsOfExperience < 0)
+        {
+            throw new ArgumentOutOfRangeException();
+        }
+
+        var candidate = new Candidate(fullName, email, phone, yearsOfExperience);
+
+        if (!string.Equals(existingCandidate.Email,candidate.Email, StringComparison.OrdinalIgnoreCase) && _uniqueEmails.Contains(candidate.Email))
+            throw new InvalidOperationException("This email is already registered.");
+            
+        bool isUpdated = _context.Candidates.Update(id, candidate);
+
+        if (!isUpdated)
+            return false;
+
+        _uniqueEmails.Remove(existingCandidate.Email);
+        _uniqueEmails.Add(candidate.Email);
+
+        return true;
+    }
+
+    public bool Remove(int id)
+    {
+        if (id <= 0)
+            return false;
+
+        var candidate = _context.Candidates.GetById(id);
+
+        if (candidate is null)
+            return false;
+
+        bool isRemoved = _context.Candidates.Remove(id);
+
+        if (!isRemoved)
+            return false;
+
+        _uniqueEmails.Remove(candidate.Email);
+
+        return true;
+    }
+}
+
+
+========== FILE: ./Services/ApplicationService.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Services;
+
+public class ApplicationService
+{
+    private readonly DataContext _context;
+    private readonly HashSet<(int JobId, int CandidateId)> _uniqueJobs = new();
+    public event EventHandler<ApplicationSubmittedEventArgs>? ApplicationSubmitted;
+    public event EventHandler<ApplicationStatusChangedEventArgs>? ApplicationStatusChanged;
+    public ApplicationService(DataContext context)
+    {
+        _context = context;
+        _AddApplications();
+    }
+
+    private void _AddApplications()
+    {
+        _context.Applications.Add(new Application(1, 1));
+        _context.Applications.Add(new Application(2, 2));
+        _context.Applications.Add(new Application(3, 3));
+        _context.Applications.Add(new Application(4, 4));
+
+        foreach (var item in _context.Applications.GetAll())
+            _uniqueJobs.Add((item.JobId, item.CandidateId));
+    }
+    public IEnumerable<Application> List()
+    {
+        return _context.Applications.GetAll();
+    }
+
+    public Application? GetById(int id)
+    {
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id));
+
+        return _context.Applications.GetById(id);
+    }
+
+    public void Add(int jobId, int candidateId)
+    {
+        var job = _context.Jobs.GetById(jobId);
+
+        if (job is null)
+            throw new ArgumentNullException(nameof(job));
+
+        var candidate = _context.Candidates.GetById(candidateId);
+
+        if (candidate is null)
+            throw new ArgumentNullException(nameof(candidate));
+
+        if (!job.IsOpen)
+            throw new InvalidOperationException("This job is closed.");
+
+        var company = _context.Companies.GetById(job.CompanyId);
+
+        if (company is null || company.Status != CompanyStatus.Approved)
+            throw new InvalidOperationException("The company is not approved.");
+
+        bool isAdded = _uniqueJobs.Add((jobId, candidateId));
+
+        if (!isAdded)
+            throw new InvalidOperationException("This candidate has already applied to this job.");
+
+        var application = new Application(jobId, candidateId);
+
+        _context.Applications.Add(application);
+
+        ApplicationSubmitted?.Invoke(this, new ApplicationSubmittedEventArgs(application, job, candidate)
+        );
+    }
+
+
+    public bool Update(int id, ApplicationStatus status)
+    {
+        if (id <= 0)
+            return false;
+
+        var application = GetById(id);
+
+        if (application is null)
+            return false;
+
+        var oldStatus = application.Status;
+
+        if (oldStatus == status)
+            return false;
+
+        application.ChangeStatus(status);
+
+        ApplicationStatusChanged?.Invoke(
+            this,
+            new ApplicationStatusChangedEventArgs(application, oldStatus, status)
+        );
+
+        return true;
+    }
+
+    public bool Remove(int id)
+    {
+        if (id <= 0)
+            return false;
+
+        var app = GetById(id);
+        if (app is null)
+            return false;
+
+        bool isRemoved = _context.Applications.Remove(id);
+
+        if (!isRemoved)
+            return false;
+
+        _uniqueJobs.Remove((app.JobId, app.CandidateId));
+
+        return true;
+
+    }
+}
+
+
+========== FILE: ./Services/RecruiterService.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Services;
+
+public class RecruiterService
+{
+    private readonly DataContext _context;
+
+    public RecruiterService(DataContext context)
+    {
+        _context = context;
+        _AddRecruiters();
+    }
+
+    private void _AddRecruiters()
+    {
+        _context.Recruiters.Add(new Recruiter("John Smith", "john@microsoft.com", 1));
+        _context.Recruiters.Add(new Recruiter("Sarah Johnson", "sarah@google.com", 2));
+        _context.Recruiters.Add(new Recruiter("Michael Brown", "michael@amazon.com", 3));
+    }
+
+    public IEnumerable<Recruiter> List()
+    {
+        return _context.Recruiters.GetAll();
+    }
+
+    public void Add(string name, string email, int companyId)
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) || companyId <= 0)
+            throw new ArgumentOutOfRangeException();
+
+        var company = _context.Companies.GetById(companyId);
+
+        if (company is null)
+            throw new ArgumentNullException(nameof(company));
+
+        _context.Recruiters.Add(new Recruiter(name, email, companyId));
+    }
+
+    public bool Update(int id, string name, string email, int companyId)
+    {
+        if (id <= 0)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) ||companyId <= 0)
+            throw new ArgumentOutOfRangeException();
+
+        var company = _context.Companies.GetById(companyId);
+
+        if (company is null)
+            throw new InvalidOperationException("Company not found.");
+
+        return _context.Recruiters.Update(id, new Recruiter(name, email, companyId));
+    }
+
+    public bool Remove(int id)
+    {
+        if (id <= 0)
+            return false;
+
+        return _context.Recruiters.Remove(id);
+    }
+}
+
+
+========== FILE: ./Enums/ApplicationStatus.cs ==========
+
+namespace JobApplicationTracker.Enums;
+
+public enum ApplicationStatus : byte
+{
+    Submitted,
+    UnderReview,
+    Accepted,
+    Rejected
+}
+
+
+========== FILE: ./Enums/CompanyStatus.cs ==========
+
+namespace JobApplicationTracker.Enums;
+
+public enum CompanyStatus : byte
+{
+    Pending,
+    Approved,
+    Rejected
+}
+
+========== FILE: ./Enums/MainOperation.cs ==========
+
+namespace JobApplicationTracker.Enums ;
+
+public enum MainOperation : byte
+{
+    Back ,
+    Add , 
+    Update ,
+    List,
+    Remove ,
+    Get ,
+    ChangeStatus ,
+    ListByStatus ,
+    UndoStatus
+}
+
+========== FILE: ./Enums/MainMenuOption.cs ==========
+
+namespace JobApplicationTracker.Enums;
+
+public enum MainMenuOption : byte
+{
+    Exit = 0,
+    Companies = 1,
+    Recruiters = 2,
+    Jobs = 3,
+    Candidates = 4,
+    Applications = 5
+}
+
+========== FILE: ./Enums/JobOperation.cs ==========
+
+namespace JobApplicationTracker.Enums;
+
+public enum JobOperation : byte
+{
+    Back,
+    Add,
+    Update,
+    List,
+    Remove,
+    Get,
+    SearchByTitle,
+    SearchByMinimumSalary,
+    SearchByCriteria,
+    SortBySalaryAscending,
+    SortBySalaryDescending,
+    SortByTitle
+}
+
+========== FILE: ./Utility/Utility.cs ==========
+
+
+namespace JobApplicationTracker.Utility;
+
+public static class Utility
+{
+    public static void PrintSubMenu(string title)
+    {
+        Console.WriteLine($"\n========== {title} ==========");
+        Console.WriteLine();
+        Console.WriteLine("  1. Add");
+        Console.WriteLine("  2. Update");
+        Console.WriteLine("  3. List");
+        Console.WriteLine("  4. Remove");
+        Console.WriteLine("  5. Get");
+        Console.WriteLine("  6. Change Status");
+        Console.WriteLine("  7. List By Status");
+        Console.WriteLine("  8. Undo Status");
+        Console.WriteLine("  0. Back");
+        Console.WriteLine($"\n=============================");
+    }
+
+    public static void PrintBasicSubMenu(string title)
+    {
+        Console.WriteLine($"\n========== {title} ==========");
+        Console.WriteLine();
+        Console.WriteLine("  1. Add");
+        Console.WriteLine("  2. Update");
+        Console.WriteLine("  3. List");
+        Console.WriteLine("  4. Remove");
+        Console.WriteLine("  5. Get");
+        Console.WriteLine("  0. Back");
+        Console.WriteLine($"\n=============================");
+    }
+}
+
+========== FILE: ./Interfaces/IDataStore.cs ==========
+
+namespace JobApplicationTracker.Interfaces;
+
+public interface IDataStore<T> where T : class, IEntity
+{
+
+    void Add(T item);
+    bool Update(int id, T item);
+    bool Remove(int id);
+    T? GetById(int id);
+    IEnumerable<T> GetAll();
+    List<T> Find(Predicate<T> predicate);
+    List<T> Sort(Comparison<T> comparison);
+
+
+}
+
+========== FILE: ./Interfaces/IEntity.cs ==========
+
+namespace JobApplicationTracker.Interfaces;
+
+public interface IEntity
+{
+    int Id { get; }
+
+    void AssignId(int id);
+}
+
+========== FILE: ./Data/GenaricDataStore.cs ==========
+
+using JobApplicationTracker.Interfaces;
+
+namespace JobApplicationTracker.Data;
+
+public class GenericDataStore<T> : IDataStore<T> where T : class, IEntity
+{
+    private readonly List<T> _items = new();
+
+    private int _Id = 0;
+
+    public void Add(T item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        int nextId = _Id + 1;
+        item.AssignId(nextId);
+        _items.Add(item);
+
+        _Id = nextId;
+    }
+
+
+    public List<T> Find(Predicate<T> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        List<T> results = new();
+
+        foreach (var item in _items)
+        {
+            if (predicate(item))
+                results.Add(item);
+        }
+
+        return results;
+    }
+
+    public List<T> Sort(Comparison<T> comparison)
+    {
+        ArgumentNullException.ThrowIfNull(comparison);
+
+        List<T> sortedItems = new(_items);
+
+        sortedItems.Sort(comparison);
+
+        return sortedItems;
+    }
+
+
+    public IEnumerable<T> GetAll()
+    {
+        return new List<T>(_items);
+    }
+
+    public T? GetById(int id)
+    {
+        CheckId(id);
+
+        if (_items.Count == 0)
+            return null;
+
+        foreach (var item in _items)
+            if (item.Id == id)
+                return item;
+        return null;
+    }
+
+    public bool Remove(int id)
+    {
+        CheckId(id);
+
+        if (_items.Count == 0)
+            return false;
+
+        int index = _items.FindIndex(x => x.Id == id);
+
+        if (index == -1)
+            return false;
+
+        _items.RemoveAt(index);
+
+        return true;
+    }
+
+    public bool Update(int id, T item)
+    {
+        CheckId(id);
+
+        if (_items.Count == 0)
+            return false;
+
+        if (item is null)
+            ArgumentNullException.ThrowIfNull(item);
+
+        int index = _items.FindIndex(x => x.Id == id);
+
+        if (index == -1)
+            return false;
+
+        item.AssignId(id);
+
+        _items[index] = item;
+        return true;
+
+    }
+
+    private void CheckId(int id)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+    }
+}
+
+========== FILE: ./Data/DataContext.cs ==========
+
+
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Data;
+
+public class DataContext
+{
+    public GenericDataStore<Application> Applications { get; } = new();
+    public GenericDataStore<Candidate> Candidates { get; } = new();
+    public GenericDataStore<Company> Companies { get; } = new();
+    public GenericDataStore<Job> Jobs { get; } = new();
+    public GenericDataStore<Recruiter> Recruiters { get; } = new();
+
+}
+
+
+========== FILE: ./Presentation/CompanyPresentation.cs ==========
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Services;
+
+namespace JobApplicationTracker.Presentation;
+
+
+public class CompanyPresentation
+{
+    private readonly DataContext _context = new();
+    private readonly NotificationService _notification = new();
+    private readonly CompanyService _service;
+
+    public static void PrintSubMenu()
+    {
+        Console.WriteLine($"\n========== {"Company"} ==========");
+        Console.WriteLine();
+        Console.WriteLine("  1. Add");
+        Console.WriteLine("  2. Update");
+        Console.WriteLine("  3. List");
+        Console.WriteLine("  4. Remove");
+        Console.WriteLine("  5. Get");
+        Console.WriteLine("  6. Change Status");
+        Console.WriteLine("  0. Back");
+        Console.WriteLine($"\n=============================");
+    }
+
+    public CompanyPresentation(DataContext context)
+    {
+        _context = context;
+        _service = new CompanyService(_context);
+        _service.CompanyApproved += _notification.CompanyApproved;
+    }
+    
+    private int _ReadId()
+    {
+        int id = 0;
+        System.Console.WriteLine("Enter company id : ");
+        while (!int.TryParse(Console.ReadLine(), out id))
+            System.Console.WriteLine("Invalid company id , try again : ");
+
+        return id;
+    }
+
+    private void _Add()
+    {
+        System.Console.WriteLine("\n");
+        string name = string.Empty;
+        System.Console.WriteLine("Enter name company : ");
+        name = Console.ReadLine()!;
+
+        string industry = string.Empty;
+        System.Console.WriteLine("Enter industry company : ");
+        industry = Console.ReadLine()!;
+
+        string city = string.Empty;
+        System.Console.WriteLine("Enter city company : ");
+        city = Console.ReadLine()!;
+
+        _service.Add(name, industry, city);
+        Console.WriteLine("Company added successfully.");
+    }
+
+    private void _Update()
+    {
+        int id = _ReadId();
+
+        Console.Write("Enter new company name: ");
+        string name = Console.ReadLine()!;
+
+        Console.Write("Enter new company industry: ");
+        string industry = Console.ReadLine()!;
+
+        Console.Write("Enter new company city: ");
+        string city = Console.ReadLine()!;
+
+        Console.WriteLine("\nSelect Company Status:");
+
+        foreach (CompanyStatus status in Enum.GetValues<CompanyStatus>())
+            Console.WriteLine($"{(byte)status} - {status}");
+
+        byte statusValue;
+
+        while (!byte.TryParse(Console.ReadLine(), out statusValue) || !Enum.IsDefined(typeof(CompanyStatus), statusValue))
+        {
+            Console.Write("Invalid status, try again: ");
+        }
+
+        CompanyStatus companyStatus = (CompanyStatus)statusValue;
+
+        bool isUpdated = _service.Update(id, name, industry, city, companyStatus);
+
+        Console.WriteLine(isUpdated ? "Company updated successfully." : "Company not found.");
+    }
+
+    private void _PrintCompanies(IEnumerable<Company> companies)
+    {
+        bool hasCompanies = false;
+
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Name",-20} {"Industry",-25} {"City",-15} {"Status",-10}");
+        Console.WriteLine("--------------------------------------------------------------------------");
+
+        foreach (Company company in companies)
+        {
+            hasCompanies = true;
+            Console.WriteLine($"{company.Id,-5} {company.Name,-20} " + $"{company.Industry,-25} {company.City,-15} {company.Status,-10}");
+        }
+
+        if (!hasCompanies)
+            Console.WriteLine("No companies found.");
+
+    }
+
+    private void _Remove()
+    {
+        int id = _ReadId();
+
+        bool isRemove = _service.Remove(id);
+        Console.WriteLine(isRemove ? "Company removed successfully." : "Company not found.");
+    }
+
+    private void _GetCompany()
+    {
+        int id = _ReadId();
+
+        Company? company = _service.GetById(id);
+
+        if (company is null)
+        {
+            Console.WriteLine("Company not found.");
+            return;
+        }
+
+        _PrintCompanies([company]);
+    }
+
+    private void _ChangeCompanyStatus()
+    {
+        try
+        {
+            int id = _ReadId();
+
+            foreach (CompanyStatus status in Enum.GetValues<CompanyStatus>())
+                Console.WriteLine($"{(byte)status} - {status}");
+
+            byte statusValue;
+
+            while (!byte.TryParse(Console.ReadLine(), out statusValue) ||
+             !Enum.IsDefined(typeof(CompanyStatus), statusValue))
+            {
+                Console.Write("Invalid status, try again: ");
+            }
+
+            CompanyStatus companyStatus = (CompanyStatus)statusValue;
+
+            _service.ChangeCompanyStatus(id, companyStatus);
+
+            Console.WriteLine("Company status changed successfully.");
+        }
+        catch (Exception ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+    }
+
+    private void _ListByStatus()
+    {
+        foreach (CompanyStatus status in Enum.GetValues<CompanyStatus>())
+            Console.WriteLine($"{(byte)status} - {status}");
+
+        byte statusValue;
+
+        while (!byte.TryParse(Console.ReadLine(), out statusValue) || !Enum.IsDefined(typeof(CompanyStatus), statusValue))
+        {
+            Console.Write("Invalid status, try again: ");
+        }
+
+        CompanyStatus companyStatus = (CompanyStatus)statusValue;
+
+        var companiesAfterFilterByStatus = _service.ListByStatus(companyStatus);
+
+        _PrintCompanies(companiesAfterFilterByStatus);
+    }
+
+    private void _UndoStatus()
+    {
+
+        bool isRestored = _service.UndoLastStatusChange();
+
+        Console.WriteLine(isRestored ? "Company status restored successfully." : "Nothing to undo.");
+
+    }
+
+    public void Start()
+    {
+        while (true)
+        {
+            Console.Clear();
+            Utility.Utility.PrintSubMenu("Company");
+
+            byte choice = 0;
+            Console.Write("Choose: ");
+            while (!byte.TryParse(Console.ReadLine(), out choice))
+                System.Console.WriteLine("Invlid , enter agian : ");
+
+            switch ((MainOperation)choice)
+            {
+                case MainOperation.Add:
+                    {
+                        _Add();
+                        break;
+                    }
+
+                case MainOperation.Update:
+                    {
+                        _Update();
+                        break;
+                    }
+
+                case MainOperation.List:
+                    {
+                        _PrintCompanies(_service.List());
+                        break;
+                    }
+
+                case MainOperation.Remove:
+                    {
+                        _Remove();
+                        break;
+                    }
+
+                case MainOperation.Get:
+                    {
+                        _GetCompany();
+                        break;
+
+                    }
+                case MainOperation.ChangeStatus:
+                    {
+                        _ChangeCompanyStatus();
+                        break;
+                    }
+                case MainOperation.ListByStatus:
+                    {
+                        _ListByStatus();
+                        break;
+                    }
+                case MainOperation.UndoStatus:
+                    {
+                        _UndoStatus();
+                        break;
+                    }
+                case MainOperation.Back:
+                    {
+                        return;
+                    }
+            }
+
+            System.Console.WriteLine("Enter any key to back main menu ");
+            Console.ReadKey();
+        }
+    }
+}
+
+========== FILE: ./Presentation/ApplicationPresentation.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Services;
+
+namespace JobApplicationTracker.Presentation;
+
+public class ApplicationPresentation
+{
+    private readonly ApplicationService _service;
+    private readonly NotificationService _notification = new();
+    private readonly EventHandler<ApplicationSubmittedEventArgs> _applicationSubmittedHandler;
+    private void _OnApplicationSubmitted(object? sender, ApplicationSubmittedEventArgs e)
+    {
+        Console.WriteLine("New application submitted.");
+        Console.WriteLine($"Application ID: {e.Application.Id}");
+    }
+
+    public ApplicationPresentation(DataContext context)
+    {
+        _service = new ApplicationService(context);
+
+        _service.ApplicationSubmitted += _notification.ApplicationSubmitted;
+        _service.ApplicationStatusChanged += _notification.ApplicationStatusChanged;
+        _applicationSubmittedHandler = _OnApplicationSubmitted;
+        _service.ApplicationSubmitted += _applicationSubmittedHandler;
+    }
+
+    public void UnsubscribeNotifications()
+    {
+        _service.ApplicationSubmitted -= _notification.ApplicationSubmitted;
+        _service.ApplicationSubmitted -= _applicationSubmittedHandler;
+        _service.ApplicationStatusChanged -= _notification.ApplicationStatusChanged;
+
+        Console.WriteLine("All notifications unsubscribed.");
+    }
+
+    private void _Add()
+    {
+        Console.Write("Enter Job ID: ");
+        int jobId;
+
+        while (!int.TryParse(Console.ReadLine(), out jobId))
+            Console.Write("Invalid Job ID, try again: ");
+
+        Console.Write("Enter Candidate ID: ");
+        int candidateId;
+
+        while (!int.TryParse(Console.ReadLine(), out candidateId))
+            Console.Write("Invalid Candidate ID, try again: ");
+
+        _service.Add(jobId, candidateId);
+        Console.WriteLine("Application Added Successfully");
+
+    }
+
+
+    private void _Update()
+    {
+        Console.Write("Enter Application ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid Application ID, try again: ");
+
+        Console.WriteLine("Select New Application Status:");
+
+        foreach (ApplicationStatus status in Enum.GetValues<ApplicationStatus>())
+            Console.WriteLine($"{(int)status} - {status}");
+
+        int statusValue;
+
+        while (!int.TryParse(Console.ReadLine(), out statusValue) ||
+               !Enum.IsDefined(typeof(ApplicationStatus), statusValue))
+            Console.Write("Invalid Status, try again: ");
+
+        ApplicationStatus newStatus = (ApplicationStatus)statusValue;
+
+        bool isUpdated = _service.Update(id, newStatus);
+
+        if (isUpdated)
+            Console.WriteLine("Application updated successfully.");
+        else
+            Console.WriteLine("Application was not updated. Check the ID and selected status.");
+    }
+
+    private void _Remove()
+    {
+        Console.Write("Enter Application ID: ");
+        int id = 0;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid Application ID, try again: ");
+
+
+        bool isRemoved = _service.Remove(id);
+
+        if (isRemoved)
+            Console.WriteLine($"Application with ID {id} removed successfully.");
+        else
+            Console.WriteLine($"Application with ID {id} does not exist.");
+
+    }
+
+    private void _Print()
+    {
+        IEnumerable<Application> applications = _service.List();
+
+        bool hasApplciations = false;
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Job ID",-10} {"Candidate ID",-15} {"Applied Date",-15} {"Status",-15}");
+        Console.WriteLine("----------------------------------------------------------------");
+
+        foreach (Application application in applications)
+        {
+            hasApplciations = true;
+            Console.WriteLine($"{application.Id,-5} {application.JobId,-10} {application.CandidateId,-15} {application.AppliedAt,-15:yyyy-MM-dd} {application.Status,-15}");
+
+        }
+
+        if (!hasApplciations)
+            Console.WriteLine("No applications found.");
+
+    }
+
+    public void Start()
+    {
+        while (true)
+        {
+            Console.Clear();
+            Utility.Utility.PrintBasicSubMenu("Application");
+
+            byte choice = 0;
+
+            Console.Write("Choose: ");
+            while (!byte.TryParse(Console.ReadLine(), out choice))
+                Console.Write("Invalid choice, try again: ");
+
+            try
+            {
+                switch ((MainOperation)choice)
+                {
+                    case MainOperation.Add:
+                        _Add();
+                        break;
+
+                    case MainOperation.Update:
+                        _Update();
+                        break;
+
+                    case MainOperation.List:
+                        _Print();
+                        break;
+
+                    case MainOperation.Remove:
+                        _Remove();
+                        break;
+
+                    case MainOperation.Back:
+                        return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
+
+            Console.WriteLine("\nPress any key to return to the menu...");
+            Console.ReadKey();
+        }
+    }
+}
+
+
+========== FILE: ./Presentation/CandidatePresentation.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Services;
+
+namespace JobApplicationTracker.Presentation;
+
+public class CandidatePresentation
+{
+    private readonly CandidateService _service;
+
+    public CandidatePresentation(DataContext context)
+    {
+        _service = new CandidateService(context);
+    }
+
+    private void _Add()
+    {
+        Console.Write("Enter full name: ");
+        string fullName = Console.ReadLine()!;
+
+        Console.Write("Enter email: ");
+        string email = Console.ReadLine()!;
+
+        Console.Write("Enter phone: ");
+        string phone = Console.ReadLine()!;
+
+        Console.Write("Enter years of experience: ");
+        int yearsOfExperience;
+
+        while (!int.TryParse(Console.ReadLine(), out yearsOfExperience))
+            Console.Write("Invalid value, try again: ");
+
+        _service.Add(fullName, email, phone, yearsOfExperience);
+        Console.WriteLine("\nCandidate Added Successfully");
+    }
+
+    private void _Update()
+    {
+        Console.Write("Enter candidate ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid candidate ID, try again: ");
+
+        Console.Write("Enter new full name: ");
+        string fullName = Console.ReadLine()!;
+
+        Console.Write("Enter new email: ");
+        string email = Console.ReadLine()!;
+
+        Console.Write("Enter new phone: ");
+        string phone = Console.ReadLine()!;
+
+        Console.Write("Enter new years of experience: ");
+        int yearsOfExperience;
+
+        while (!int.TryParse(Console.ReadLine(), out yearsOfExperience))
+            Console.Write("Invalid value, try again: ");
+
+        bool isUpdated = _service.Update(id, fullName, email, phone, yearsOfExperience);
+
+        if (isUpdated)
+            Console.WriteLine("Candidate updated successfully.");
+        else
+            Console.WriteLine($"Candidate with ID {id} does not exist.");
+    }
+
+    private void _Remove()
+    {
+        Console.Write("Enter candidate ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid candidate ID, try again: ");
+
+        bool isRemoved = _service.Remove(id);
+
+        if (isRemoved)
+            Console.WriteLine($"Candidate with ID {id} removed successfully.");
+        else
+            Console.WriteLine($"Candidate with ID {id} does not exist.");
+    }
+
+    private void _Print()
+    {
+        IEnumerable<Candidate> candidates = _service.List();
+        
+        bool hasCandidates = false;
+
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Full Name",-22} {"Email",-30} {"Phone",-15} {"Experience",-10}");
+        Console.WriteLine("--------------------------------------------------------------------------------");
+        foreach (var candidate in candidates)
+        {
+            hasCandidates = true;
+            Console.WriteLine($"{candidate.Id,-5} {candidate.FullName,-22} {candidate.Email,-30} {candidate.Phone,-15} {candidate.YearsOfExperience,-10}");
+        }
+
+        if (!hasCandidates)
+            Console.WriteLine("No candidates found.");
+    }
+
+    public void Start()
+    {
+        while (true)
+        {
+            Console.Clear();
+            Utility.Utility.PrintBasicSubMenu("Candidate");
+
+            byte choice = 0;
+
+            Console.Write("Choose: ");
+            while (!byte.TryParse(Console.ReadLine(), out choice))
+                Console.Write("Invalid choice, try again: ");
+
+            try
+            {
+                switch ((MainOperation)choice)
+                {
+                    case MainOperation.Add:
+                        _Add();
+                        break;
+
+                    case MainOperation.Update:
+                        _Update();
+                        break;
+
+                    case MainOperation.List:
+                        _Print();
+                        break;
+
+                    case MainOperation.Remove:
+                        _Remove();
+                        break;
+
+                    case MainOperation.Back:
+                        return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
+
+            Console.WriteLine("\nPress any key to return to the menu...");
+            Console.ReadKey();
+        }
+    }
+}
+
+
+========== FILE: ./Presentation/JobPresentation.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Services;
+
+namespace JobApplicationTracker.Presentation;
+
+public class JobPresentation
+{
+    private readonly JobService _service;
+
+    public JobPresentation(DataContext context)
+    {
+        _service = new JobService(context);
+    }
+
+    private void _PrintSubMenu()
+    {
+        Console.WriteLine("\n========== Job Management ==========");
+        Console.WriteLine("  1. Add");
+        Console.WriteLine("  2. Update");
+        Console.WriteLine("  3. List");
+        Console.WriteLine("  4. Remove");
+        Console.WriteLine("  5. Get");
+        Console.WriteLine("  6. Search By Title");
+        Console.WriteLine("  7. Search By Minimum Salary");
+        Console.WriteLine("  8. Search By Criteria");
+        Console.WriteLine("  9. Sort By Salary (Ascending)");
+        Console.WriteLine(" 10. Sort By Salary (Descending)");
+        Console.WriteLine(" 11. Sort By Title");
+        Console.WriteLine("  0. Back");
+        Console.WriteLine("====================================");
+    }
+
+    private int _ReadId()
+    {
+        Console.Write("Enter job ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id) || id <= 0)
+            Console.Write("Invalid job ID, try again: ");
+
+        return id;
+    }
+
+    private string _ReadTitle()
+    {
+        Console.Write("Enter job title: ");
+        string title = Console.ReadLine()!;
+
+        while (string.IsNullOrWhiteSpace(title))
+        {
+            Console.Write("Invalid job title, try again: ");
+            title = Console.ReadLine()!;
+        }
+
+        return title.Trim();
+    }
+
+    private decimal _ReadMinimumSalary()
+    {
+        Console.Write("Enter minimum salary: ");
+        decimal minimumSalary;
+
+        while (!decimal.TryParse(Console.ReadLine(), out minimumSalary) || minimumSalary < 0)
+            Console.Write("Invalid salary, try again: ");
+
+        return minimumSalary;
+    }
+
+    private void _Add()
+    {
+        Console.Write("Enter job title: ");
+        string title = Console.ReadLine()!;
+
+        Console.Write("Enter job description: ");
+        string description = Console.ReadLine()!;
+
+        Console.Write("Enter salary: ");
+        decimal salary;
+
+        while (!decimal.TryParse(Console.ReadLine(), out salary))
+            Console.Write("Invalid salary, try again: ");
+
+        Console.Write("Enter location: ");
+        string location = Console.ReadLine()!;
+
+        Console.Write("Enter company ID: ");
+        int companyId;
+
+        while (!int.TryParse(Console.ReadLine(), out companyId))
+            Console.Write("Invalid company ID, try again: ");
+
+        Console.Write("Enter recruiter ID: ");
+        int recruiterId;
+
+        while (!int.TryParse(Console.ReadLine(), out recruiterId))
+            Console.Write("Invalid recruiter ID, try again: ");
+
+        _service.Add(title, description, salary, location, companyId, recruiterId);
+
+        Console.WriteLine("\nJob added successfully.");
+    }
+
+    private void _Update()
+    {
+        int id = _ReadId();
+
+        Console.Write("Enter new job title: ");
+        string title = Console.ReadLine()!;
+
+        Console.Write("Enter new job description: ");
+        string description = Console.ReadLine()!;
+
+        Console.Write("Enter new salary: ");
+        decimal salary;
+
+        while (!decimal.TryParse(Console.ReadLine(), out salary))
+            Console.Write("Invalid salary, try again: ");
+
+        Console.Write("Enter new location: ");
+        string location = Console.ReadLine()!;
+
+        Console.Write("Enter new company ID: ");
+        int companyId;
+
+        while (!int.TryParse(Console.ReadLine(), out companyId))
+            Console.Write("Invalid company ID, try again: ");
+
+        Console.Write("Enter new recruiter ID: ");
+        int recruiterId;
+
+        while (!int.TryParse(Console.ReadLine(), out recruiterId))
+            Console.Write("Invalid recruiter ID, try again: ");
+
+        bool isUpdated = _service.Update(id, title, description, salary, location, companyId, recruiterId);
+
+        Console.WriteLine(isUpdated ? "Job updated successfully." : "Job not found.");
+    }
+
+    private void _Remove()
+    {
+        int id = _ReadId();
+
+        bool isRemoved = _service.Remove(id);
+
+        Console.WriteLine(isRemoved ? "Job removed successfully." : "Job not found.");
+    }
+
+    private void _Get()
+    {
+        int id = _ReadId();
+
+        Job? job = _service.GetById(id);
+
+        if (job is null)
+        {
+            Console.WriteLine("No job found.");
+            return;
+        }
+
+        _Print([job]);
+    }
+
+    private void _Print(IEnumerable<Job> jobs)
+    {
+        bool hasJobs = false;
+
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Title",-20} {"Salary",-12} {"Location",-15} {"Is Open",-10} {"Company ID",-12} {"Recruiter ID",-12}");
+        Console.WriteLine("----------------------------------------------------------------------------------------------");
+
+        foreach (var job in jobs)
+        {
+            hasJobs = true;
+            Console.WriteLine($"{job.Id,-5} {job.Title,-20} {job.Salary,-12:F2} {job.Location,-15} {job.IsOpen,-10} {job.CompanyId,-12} {job.RecruiterId,-12}");
+        }
+
+        if (!hasJobs)
+            Console.WriteLine("No jobs found.");
+    }
+
+    private void _SearchByTitle()
+    {
+        string title = _ReadTitle();
+
+        var jobs = _service.SearchByTitle(title);
+
+        _Print(jobs);
+    }
+
+    private void _SearchByMinimumSalary()
+    {
+        decimal minimumSalary = _ReadMinimumSalary();
+
+        var jobs = _service.SearchByMinimumSalary(minimumSalary);
+
+        _Print(jobs);
+    }
+
+    private void _SearchByCriteria()
+    {
+        string title = _ReadTitle();
+        decimal minimumSalary = _ReadMinimumSalary();
+
+        var jobs = _service.SearchByCriteria(title, minimumSalary);
+
+        _Print(jobs);
+    }
+
+    private void _SortBySalaryAscending()
+    {
+        var jobs = _service.SortBySalaryAscending();
+
+        _Print(jobs);
+    }
+
+    private void _SortBySalaryDescending()
+    {
+        var jobs = _service.SortBySalaryDescending();
+
+        _Print(jobs);
+    }
+
+    private void _SortByTitle()
+    {
+        var jobs = _service.SortByTitle();
+
+        _Print(jobs);
+    }
+
+    public void Start()
+    {
+        while (true)
+        {
+            Console.Clear();
+            _PrintSubMenu();
+
+            byte choice;
+
+            Console.Write("\nChoose: ");
+
+            while (!byte.TryParse(Console.ReadLine(), out choice))
+                Console.Write("Invalid choice, try again: ");
+
+            try
+            {
+                switch ((JobOperation)choice)
+                {
+                    case JobOperation.Add:
+                        _Add();
+                        break;
+
+                    case JobOperation.Update:
+                        _Update();
+                        break;
+
+                    case JobOperation.List:
+                        _Print(_service.List());
+                        break;
+
+                    case JobOperation.Remove:
+                        _Remove();
+                        break;
+
+                    case JobOperation.Get:
+                        _Get();
+                        break;
+
+                    case JobOperation.SearchByTitle:
+                        _SearchByTitle();
+                        break;
+
+                    case JobOperation.SearchByMinimumSalary:
+                        _SearchByMinimumSalary();
+                        break;
+
+                    case JobOperation.SearchByCriteria:
+                        _SearchByCriteria();
+                        break;
+
+                    case JobOperation.SortBySalaryAscending:
+                        _SortBySalaryAscending();
+                        break;
+
+                    case JobOperation.SortBySalaryDescending:
+                        _SortBySalaryDescending();
+                        break;
+
+                    case JobOperation.SortByTitle:
+                        _SortByTitle();
+                        break;
+
+                    case JobOperation.Back:
+                        return;
+
+                    default:
+                        Console.WriteLine("Invalid operation.");
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
+
+            Console.WriteLine("\nPress any key to return to the menu...");
+            Console.ReadKey();
+        }
+    }
+}
+
+
+========== FILE: ./Presentation/RecruiterPresentation.cs ==========
+
+
+using JobApplicationTracker.Data;
+using JobApplicationTracker.Enums;
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Services;
+
+namespace JobApplicationTracker.Presentation;
+
+public class RecruiterPresentation
+{
+    private readonly RecruiterService _service;
+
+    public RecruiterPresentation(DataContext context)
+    {
+        _service = new RecruiterService(context);
+    }
+
+    private void _Add()
+    {
+        Console.Write("Enter recruiter name: ");
+        string name = Console.ReadLine()!;
+
+        Console.Write("Enter recruiter email: ");
+        string email = Console.ReadLine()!;
+
+        Console.Write("Enter company ID: ");
+        int companyId;
+
+        while (!int.TryParse(Console.ReadLine(), out companyId))
+            Console.Write("Invalid company ID, try again: ");
+
+        _service.Add(name, email, companyId);
+        Console.WriteLine("\nRecruiter Added Successfully");
+    }
+
+    private void _Update()
+    {
+        Console.Write("Enter recruiter ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid recruiter ID, try again: ");
+
+        Console.Write("Enter new recruiter name: ");
+        string name = Console.ReadLine()!;
+
+        Console.Write("Enter new recruiter email: ");
+        string email = Console.ReadLine()!;
+
+        Console.Write("Enter new company ID: ");
+        int companyId;
+
+        while (!int.TryParse(Console.ReadLine(), out companyId))
+            Console.Write("Invalid company ID, try again: ");
+
+        bool isUpdated = _service.Update(id, name, email, companyId);
+
+        if (isUpdated)
+            Console.WriteLine("Recruiter updated successfully.");
+        else
+            Console.WriteLine($"Recruiter with ID {id} does not exist.");
+    }
+
+    private void _Remove()
+    {
+        Console.Write("Enter recruiter ID: ");
+        int id;
+
+        while (!int.TryParse(Console.ReadLine(), out id))
+            Console.Write("Invalid recruiter ID, try again: ");
+
+        bool isRemoved = _service.Remove(id);
+
+        if (isRemoved)
+            Console.WriteLine($"Recruiter with ID {id} removed successfully.");
+        else
+            Console.WriteLine($"Recruiter with ID {id} does not exist.");
+    }
+
+    private void _Print()
+    {
+        IEnumerable<Recruiter> recruiters = _service.List();
+        bool hasRecruiters = false;
+
+        Console.WriteLine();
+        Console.WriteLine($"{"ID",-5} {"Name",-20} {"Email",-30} {"Company ID",-10}");
+        Console.WriteLine("---------------------------------------------------------------------");
+
+        foreach (var recruiter in recruiters)
+        {
+            hasRecruiters = true;
+            Console.WriteLine($"{recruiter.Id,-5} {recruiter.Name,-20} {recruiter.Email,-30} {recruiter.CompanyId,-10}");
+        }
+
+        if (!hasRecruiters)
+            Console.WriteLine("No recruiters found.");
+    }
+
+    public void Start()
+    {
+        while (true)
+        {
+            Console.Clear();
+            Utility.Utility.PrintBasicSubMenu("Recruiter");
+
+            byte choice = 0;
+
+            Console.Write("Choose: ");
+            while (!byte.TryParse(Console.ReadLine(), out choice))
+                Console.Write("Invalid choice, try again: ");
+
+            try
+            {
+                switch ((MainOperation)choice)
+                {
+                    case MainOperation.Add:
+                        _Add();
+                        break;
+
+                    case MainOperation.Update:
+                        _Update();
+                        break;
+
+                    case MainOperation.List:
+                        _Print();
+                        break;
+
+                    case MainOperation.Remove:
+                        _Remove();
+                        break;
+
+                    case MainOperation.Back:
+                        return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
+
+            Console.WriteLine("\nPress any key to return to the menu...");
+            Console.ReadKey();
+        }
+    }
+}
+
+
+========== FILE: ./Events/CompanyApprovedEventArgs.cs ==========
+
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Events;
+
+public class CompanyApprovedEventArgs : EventArgs
+{
+    public Company Company { get; }
+
+    public CompanyApprovedEventArgs(Company company)
+    {
+        this.Company = company;
+    }
+}
+
+========== FILE: ./Events/ApplicationSubmittedEventArgs.cs ==========
+
+using JobApplicationTracker.Models;
+
+namespace JobApplicationTracker.Events;
+
+public class ApplicationSubmittedEventArgs : EventArgs
+{
+    public Application Application { get; }
+    public Job Job { get; }
+    public Candidate Candidate { get; }
+
+    public ApplicationSubmittedEventArgs(Application application,Job job,Candidate candidate)
+    {
+        this.Application = application;
+        this.Job = job;
+        this.Candidate = candidate;
+    }
+}
+
+========== FILE: ./Events/ApplicationStatusChangedEventArgs.cs ==========
+
+using JobApplicationTracker.Models;
+using JobApplicationTracker.Enums;
+
+namespace JobApplicationTracker.Events;
+
+public class ApplicationStatusChangedEventArgs : EventArgs
+{
+    public Application Application { get; }
+    public ApplicationStatus OldStatus { get; }
+    public ApplicationStatus NewStatus { get; }
+
+    public ApplicationStatusChangedEventArgs(Application application, ApplicationStatus oldStatus, ApplicationStatus newStatus)
+    {
+        this.Application = application;
+        this.OldStatus = oldStatus;
+        this.NewStatus = newStatus;
+    }
+}
+
+========== FILE: ./Events/NotificationService.cs ==========
+
+namespace JobApplicationTracker.Events;
+
+public class NotificationService
+{
+    public void CompanyApproved(object? sender, CompanyApprovedEventArgs e) => 
+    Console.WriteLine($"Company {e.Company.Name} has been approved.");
+
+    public void ApplicationSubmitted(object? sender, ApplicationSubmittedEventArgs e) => 
+    Console.WriteLine($"Application #{e.Application.Id} has been submitted.");
+
+    public void ApplicationStatusChanged(object? sender, ApplicationStatusChangedEventArgs e) => 
+    Console.WriteLine($"Application #{e.Application.Id}: {e.OldStatus} -> {e.NewStatus}");
+}

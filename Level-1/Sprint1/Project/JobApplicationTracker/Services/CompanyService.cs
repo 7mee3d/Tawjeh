@@ -1,13 +1,16 @@
 using JobApplicationTracker.Data;
 using JobApplicationTracker.Enums;
+using JobApplicationTracker.Events;
 using JobApplicationTracker.Models;
 
 namespace JobApplicationTracker.Services;
 
 public class CompanyService
 {
+
     private readonly DataContext _context;
     private readonly Stack<(int companyId, CompanyStatus status)> _statusCompanies = new();
+    public event EventHandler<CompanyApprovedEventArgs>? CompanyApproved;
 
     public CompanyService(DataContext context)
     {
@@ -88,10 +91,12 @@ public class CompanyService
             throw new InvalidOperationException("Company not found.");
 
         CompanyStatus previousStatus = company.Status;
-
         company.ChangeStatusCompany(status);
 
         _statusCompanies.Push((companyId, previousStatus));
+
+        if (status == CompanyStatus.Approved)
+            CompanyApproved?.Invoke(this, new CompanyApprovedEventArgs(company));
     }
 
     public bool UndoLastStatusChange()
