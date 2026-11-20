@@ -12,6 +12,21 @@ This sprint focuses on learning Delegates, Lambda Expressions, and Events in C#,
 - Events and `EventHandler<TEventArgs>`
 - Named Method and Lambda Event Handlers
 
+## Delegate Types — Quick Reference
+
+| Delegate | Purpose | Example Use |
+|---|---|---|
+| `Func<T, TResult>` | Accepts input and returns a value. | Calculate a result. |
+| `Action<T>` | Accepts input and returns nothing (`void`). | Display a notification. |
+| `Predicate<T>` | Accepts an object and returns `bool`. | Search for matching jobs. |
+| `Comparison<T>` | Compares two objects and returns an integer. | Sort jobs by salary or title. |
+
+### Summary
+- **Func:** Use when a method needs to return a value.
+- **Action:** Use when a method performs an operation without returning a value.
+- **Predicate:** Use when checking whether an object satisfies a condition.
+- **Comparison:** Use when comparing two objects for sorting.
+
 ## Implementation
 - Generic DataStore Search and Sort.
 - Job Searching and Sorting.
