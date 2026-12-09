@@ -1,21 +1,22 @@
+
 namespace SalesDataAnalyticsDashboard.Presentation;
 
 public class MainMenu
 {
-
-    SalesMenu SM = null!;
-    CustomerMenu CM = null!;
-    
-    
+    private SalesMenu SM = null!;
+    private CustomerMenu CM = null!;
+    private ProductMenu PM = null!;
+    private CategoryMenu CATM = null!;
 
     public MainMenu()
     {
-        this.SM = new();
-        this.CM = new();
-        
+        SM = new();
+        CM = new();
+        PM = new();
+        CATM = new();
     }
 
-    private void _ShowSaleMenu()
+    private void ShowSaleMenu()
     {
         Console.WriteLine("==================================================");
         Console.WriteLine("          SALES DATA ANALYTICS DASHBOARD");
@@ -28,7 +29,6 @@ public class MainMenu
         Console.WriteLine("  0. Exit");
         Console.WriteLine("==================================================");
         Console.WriteLine();
-        
     }
 
     public void Startup()
@@ -36,32 +36,38 @@ public class MainMenu
         while (true)
         {
             Console.Clear();
-            _ShowSaleMenu();
+            ShowSaleMenu();
 
-            byte choice = 0; 
             Console.Write("  Enter your choice: ");
-            while (!byte.TryParse(Console.ReadLine() , out choice) || choice > 4)
-                Console.WriteLine("Invalid choice : ");
+
+            if (!byte.TryParse(Console.ReadLine(), out var choice) || choice > 4)
+            {
+                Console.WriteLine("Invalid choice.");
+                Console.ReadKey();
+                continue;
+            }
 
             switch (choice)
             {
-                case 1 :
-                    {
-                        SM.SalesReportMenu();
-                        break;
-                    }
-                case 2 :
-                    {
-                        CM.CustomerAnalyticsMenu();
-                        break;
-                    }
-                    
-      
-                default : break; 
-                
+                case 0:
+                    return;
+
+                case 1:
+                    SM.SalesReportMenu();
+                    break;
+
+                case 2:
+                    CM.CustomerAnalyticsMenu();
+                    break;
+
+                case 3:
+                    PM.ProductMenuOptions();
+                    break;
+
+                case 4:
+                    CATM.CategoryMenuOptions();
+                    break;
             }
-            
-            
         }
     }
 }

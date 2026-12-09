@@ -1,4 +1,5 @@
 
+using SalesDataAnalyticsDashboard.Models;
 using SalesDataAnalyticsDashboard.Services;
 
 namespace SalesDataAnalyticsDashboard.Presentation;
@@ -19,12 +20,14 @@ public class SalesMenu
             Console.WriteLine("2. Highest-Value and Lowest-Value Sales");
             Console.WriteLine("3. Sort Sales Reports");
             Console.WriteLine("4. Sales Pagination");
+            Console.WriteLine("5. Search & Filtering");
+            Console.WriteLine("6. Revenue Statistics");
             Console.WriteLine();
             Console.WriteLine("0. Back to Main Menu");
             Console.WriteLine("============================================");
             Console.Write("Select an option: ");
 
-            if (!byte.TryParse(Console.ReadLine(), out var choice) || choice > 4)
+            if (!byte.TryParse(Console.ReadLine(), out var choice) || choice > 6)
             {
                 Console.WriteLine("Invalid choice.");
                 WaitForUser();
@@ -51,6 +54,14 @@ public class SalesMenu
                 case 4:
                     DisplaySalesPagination();
                     break;
+
+                case 5:
+                    SearchAndFilteringMenu();
+                    break;
+
+                case 6:
+                    DisplayRevenueStatistics();
+                    break;
             }
 
             WaitForUser();
@@ -63,18 +74,7 @@ public class SalesMenu
 
         Console.WriteLine("\n================ SALES REPORT ================");
 
-        Console.WriteLine(
-            $"{"Sale ID",-10} | {"Customer",-16} | {"Product",-18} | {"Quantity",-10} | {"Date",-12} | {"Revenue",-12}"
-        );
-
-        Console.WriteLine(new string('-', 100));
-
-        foreach (var sale in salesReport)
-        {
-            Console.WriteLine(
-                $"{sale.SaleId,-10} | {sale.customer,-16} | {sale.Product,-18} | {sale.Quantity,-10} | {sale.Date:yyyy-MM-dd} | {sale.Revenue,-12:N2}"
-            );
-        }
+        DisplaySales(salesReport);
     }
 
     private void DisplayHighestAndLowestSales()
@@ -95,7 +95,7 @@ public class SalesMenu
         DisplaySaleDetails(lowestSale);
     }
 
-    private void DisplaySaleDetails(Models.SalesReport sale)
+    private void DisplaySaleDetails(SalesReport sale)
     {
         Console.WriteLine($"Sale ID: {sale.SaleId}");
         Console.WriteLine($"Customer: {sale.customer}");
@@ -104,6 +104,137 @@ public class SalesMenu
         Console.WriteLine($"Date: {sale.Date:yyyy-MM-dd}");
         Console.WriteLine($"Revenue: {sale.Revenue:N2}");
     }
+
+    // Search & Filtering
+
+    private void SearchAndFilteringMenu()
+    {
+        while (true)
+        {
+            Console.WriteLine("\n============ SEARCH & FILTERING ============");
+            Console.WriteLine("1. Filter Sales By Customer");
+            Console.WriteLine("2. Filter Sales By Product");
+            Console.WriteLine("3. Filter Sales By Category");
+            Console.WriteLine("4. Filter Sales By Date");
+            Console.WriteLine("0. Back");
+            Console.WriteLine("============================================");
+
+            Console.Write("Select an option: ");
+
+            if (!byte.TryParse(Console.ReadLine(), out var choice) || choice > 4)
+            {
+                Console.WriteLine("Invalid option.");
+                continue;
+            }
+
+            if (choice == 0)
+                return;
+
+            IEnumerable<SalesReport> result;
+
+            switch (choice)
+            {
+                case 1:
+                    Console.Write("Enter customer name: ");
+                    var customerName = Console.ReadLine() ?? "";
+
+                    result = _service.FilterSalesByCustomer(customerName);
+                    break;
+
+                case 2:
+                    Console.Write("Enter product name: ");
+                    var productName = Console.ReadLine() ?? "";
+
+                    result = _service.FilterSalesByProduct(productName);
+                    break;
+
+                case 3:
+                    Console.Write("Enter category name: ");
+                    var categoryName = Console.ReadLine() ?? "";
+
+                    result = _service.FilterSalesByCategory(categoryName);
+                    break;
+
+                case 4:
+                    Console.Write("Enter start date (yyyy-MM-dd): ");
+                    var startInput = Console.ReadLine();
+
+                    Console.Write("Enter end date (yyyy-MM-dd): ");
+                    var endInput = Console.ReadLine();
+
+                    if (!DateOnly.TryParse(startInput, out var startDate) ||
+                        !DateOnly.TryParse(endInput, out var endDate))
+                    {
+                        Console.WriteLine("Invalid date format.");
+                        continue;
+                    }
+
+                    try
+                    {
+                        result = _service.FilterSalesByDate(startDate, endDate);
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        Console.WriteLine(ex.Message);
+                        continue;
+                    }
+
+                    break;
+
+                default:
+                    continue;
+            }
+
+            DisplaySales(result);
+        }
+    }
+
+    private void DisplaySales(IEnumerable<SalesReport> sales)
+    {
+        var result = sales.ToList();
+
+        if (!result.Any())
+        {
+            Console.WriteLine("\nNo sales found.");
+            return;
+        }
+
+        Console.WriteLine(
+            $"\n{"Sale ID",-10} | {"Customer",-16} | {"Product",-18} | {"Quantity",-10} | {"Date",-12} | {"Revenue",-12}"
+        );
+
+        Console.WriteLine(new string('-', 100));
+
+        foreach (var sale in result)
+        {
+            Console.WriteLine(
+                $"{sale.SaleId,-10} | {sale.customer,-16} | {sale.Product,-18} | {sale.Quantity,-10} | {sale.Date:yyyy-MM-dd} | {sale.Revenue,-12:N2}"
+            );
+        }
+
+        Console.WriteLine(new string('-', 100));
+        Console.WriteLine($"Results found: {result.Count}");
+    }
+
+    // Revenue Statistics
+
+    private void DisplayRevenueStatistics()
+    {
+        var statistics = _service.GetSalesStatistics();
+
+        Console.WriteLine("\n=========== REVENUE STATISTICS ===========\n");
+
+        Console.WriteLine($"Total Sales:          {statistics.TotalSales}");
+        Console.WriteLine($"Total Quantity Sold:  {statistics.TotalQuantitySold}");
+        Console.WriteLine($"Total Revenue:        {statistics.TotalRevenue:N2}");
+        Console.WriteLine($"Average Order Value:  {statistics.AverageOrderValue:N2}");
+        Console.WriteLine($"Highest Sale Value:   {statistics.HighestSaleValue:N2}");
+        Console.WriteLine($"Lowest Sale Value:    {statistics.LowestSaleValue:N2}");
+
+        Console.WriteLine("\n==========================================");
+    }
+
+    // Sorting
 
     private void SortSalesReportMenu()
     {
@@ -123,15 +254,15 @@ public class SalesMenu
         switch (choice)
         {
             case 1:
-                DisplaySortedSales(_service.SortSalesReportRevenueByDesc());
+                DisplaySales(_service.SortSalesReportRevenueByDesc());
                 break;
 
             case 2:
-                DisplaySortedSales(_service.SortSalesReportQuantityByDesc());
+                DisplaySales(_service.SortSalesReportQuantityByDesc());
                 break;
 
             case 3:
-                DisplaySortedSales(_service.SortSalesReportDateByAsc());
+                DisplaySales(_service.SortSalesReportDateByAsc());
                 break;
 
             case 0:
@@ -139,23 +270,7 @@ public class SalesMenu
         }
     }
 
-    private void DisplaySortedSales(IEnumerable<Models.SalesReport> sales)
-    {
-        Console.WriteLine("\n================ SORTED SALES ================");
-
-        Console.WriteLine(
-            $"{"Sale ID",-10} | {"Customer",-16} | {"Product",-18} | {"Quantity",-10} | {"Date",-12} | {"Revenue",-12}"
-        );
-
-        Console.WriteLine(new string('-', 100));
-
-        foreach (var sale in sales)
-        {
-            Console.WriteLine(
-                $"{sale.SaleId,-10} | {sale.customer,-16} | {sale.Product,-18} | {sale.Quantity,-10} | {sale.Date:yyyy-MM-dd} | {sale.Revenue,-12:N2}"
-            );
-        }
-    }
+    // Pagination
 
     private void DisplaySalesPagination()
     {
